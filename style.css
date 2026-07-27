@@ -60,13 +60,56 @@ h1 {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    margin-bottom: 15px;
+    margin-bottom: 10px;
     padding: 10px 14px;
     background: rgba(255, 255, 255, 0.04);
     border-radius: 10px;
     border: 1px solid rgba(255, 255, 255, 0.06);
     font-size: 0.8rem;
     color: #8b949e;
+}
+
+.freq-calibration {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 15px;
+    padding: 10px 14px;
+    background: rgba(56, 139, 253, 0.08);
+    border-radius: 10px;
+    border: 1px solid rgba(56, 139, 253, 0.15);
+    font-size: 0.8rem;
+}
+
+.freq-label {
+    color: #8b949e;
+}
+
+.freq-value {
+    font-family: 'SF Mono', ui-monospace, monospace;
+    color: #58a6ff;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.freq-energy {
+    margin-left: auto;
+    font-family: 'SF Mono', ui-monospace, monospace;
+    color: #3fb950;
+    font-size: 0.75rem;
+    transition: color 0.1s ease;
+}
+
+.band-info {
+    text-align: center;
+    margin-bottom: 15px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: 6px;
+    font-size: 0.7rem;
+    color: #484f58;
+    font-family: 'SF Mono', ui-monospace, monospace;
 }
 
 .info-icon {

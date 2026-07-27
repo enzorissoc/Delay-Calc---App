@@ -5,30 +5,44 @@
 (function() {
     'use strict';
 
-    // Configurações otimizadas para iPhone
+    // Configurações otimizadas para iPhone - Calibrado para 1000Hz
     const CONFIG = {
         // iOS Safari funciona melhor com 44100Hz (evita bugs de sample rate)
         sampleRate: 44100,
         
-        // FFT size menor = processamento mais rápido (512 samples = ~11.6ms em 44.1kHz)
-        // Melhor para onset detection em tempo real
-        fftSize: 2048,
+        // FFT size = 4096 para boa resolução de frequência
+        // Resolução = sampleRate / fftSize = 44100 / 4096 ≈ 10.77 Hz por bin
+        fftSize: 4096,
         
         // Suavização do analyser (0 = sem suavização, 1 = máxima)
-        smoothingTimeConstant: 0.2,
+        smoothingTimeConstant: 0.1,
+        
+        // Frequência-alvo: 1000Hz
+        targetFrequency: 1000,
+        
+        // Largura de banda do filtro passa-faixa (Hz)
+        // ±50Hz = 950Hz a 1050Hz
+        filterBandwidth: 100,
+        
+        // Q factor para filtro bandpass: Q = centerFreq / bandwidth
+        // Q = 1000 / 100 = 10
+        filterQ: 10,
         
         // Limiar de detecção de onset (energia normalizada 0-1)
-        // Ajustado para microfones iPhone que têm boa sensibilidade
-        onsetThreshold: 0.08,
+        onsetThreshold: 0.15,
         
         // Limiar de variação de energia para confirmar onset
-        energyVariationThreshold: 0.03,
+        energyVariationThreshold: 0.05,
         
-        // Tempo mínimo entre detecções (ms) - evita falsos positivos
+        // Tempo mínimo entre detecções (ms)
         minDetectionInterval: 200,
         
-        // Número de samples para média de energia (janela de análise)
-        energyWindowSize: 8
+        // Número de samples para média de energia
+        energyWindowSize: 6,
+        
+        // Número de bins adjacentes para somar energia de 1000Hz
+        // ±2 bins = ~21.5Hz de tolerância
+        binTolerance: 2
     };
 
     class DelayCalculator {
@@ -37,12 +51,16 @@
             this.analyser = null;
             this.mediaStream = null;
             this.source = null;
+            this.bandpassFilter = null;
             this.isInitialized = false;
             this.isRecording = false;
             this.startTime1 = null;
             this.startTime2 = null;
             this.lastDetectionTime = 0;
             this.energyHistory = [];
+            this.detectionId = 0;
+            this.targetBin = 0; // Bin FFT para 1000Hz
+            this.freqResolution = 0; // Hz por bin
             
             // DOM Elements
             this.btnRecord1 = document.getElementById('btnRecord1');
@@ -57,6 +75,8 @@
             this.sampleRateEl = document.getElementById('sampleRate');
             this.inputLatencyEl = document.getElementById('inputLatency');
             this.baseLatencyEl = document.getElementById('baseLatency');
+            this.energy1000El = document.getElementById('energy1000');
+            this.targetFreqEl = document.getElementById('targetFreq');
             
             this.detectDevice();
             this.bindEvents();
@@ -154,20 +174,42 @@
                 // Criar source do microfone
                 this.source = this.audioContext.createMediaStreamSource(this.mediaStream);
                 
-                // Criar AnalyserNode otimizado para onset detection
+                // Criar filtro passa-faixa centrado em 1000Hz
+                // Isso filtra tudo que não é 1000Hz, melhorando a detecção
+                this.bandpassFilter = this.audioContext.createBiquadFilter();
+                this.bandpassFilter.type = 'bandpass';
+                this.bandpassFilter.frequency.value = CONFIG.targetFrequency; // 1000Hz
+                this.bandpassFilter.Q.value = CONFIG.filterQ; // Q = 10
+                this.bandpassFilter.gain.value = 0; // 0dB (sem atenuação na banda)
+                
+                // Criar AnalyserNode para análise de frequência
                 this.analyser = this.audioContext.createAnalyser();
                 this.analyser.fftSize = CONFIG.fftSize;
                 this.analyser.smoothingTimeConstant = CONFIG.smoothingTimeConstant;
                 
-                // Conectar: Microfone → Analyser
-                this.source.connect(this.analyser);
+                // Conectar: Microfone → Filtro 1000Hz → Analyser
+                this.source.connect(this.bandpassFilter);
+                this.bandpassFilter.connect(this.analyser);
+                
+                // Calcular qual bin FFT corresponde a 1000Hz
+                // Resolução de frequência = sampleRate / fftSize
+                this.freqResolution = actualSampleRate / CONFIG.fftSize;
+                // Bin para 1000Hz = 1000 / resolução
+                this.targetBin = Math.round(CONFIG.targetFrequency / this.freqResolution);
+                
+                console.log(`[DelayCalc] Calibrado para ${CONFIG.targetFrequency}Hz`);
+                console.log(`[DelayCalc] Resolução: ${this.freqResolution.toFixed(2)} Hz/bin`);
+                console.log(`[DelayCalc] Bin alvo: ${this.targetBin}`);
+                const lowFreq = CONFIG.targetFrequency - CONFIG.filterBandwidth / 2;
+                const highFreq = CONFIG.targetFrequency + CONFIG.filterBandwidth / 2;
+                console.log(`[DelayCalc] Filtro: ${lowFreq}Hz - ${highFreq}Hz`);
                 
                 // Atualizar informações de latência
                 this.updateLatencyInfo();
                 
                 this.isInitialized = true;
                 this.btnRecord1.disabled = false;
-                this.updateStatus('Pronto. Toque "Gravar Tempo 1"', 'ready');
+                this.updateStatus(`Pronto. Calibrado para ${CONFIG.targetFrequency}Hz`, 'ready');
                 
             } catch (error) {
                 console.error('Erro ao inicializar áudio:', error);
@@ -192,6 +234,7 @@
             if (!this.isInitialized || this.isRecording) return;
             
             this.isRecording = true;
+            this.detectionId = Date.now(); // ID único para esta sessão de detecção
             this.updateStatus(`Ouvindo... Toque na Caixa ${channel}`, 'recording');
             
             // Desabilitar botões durante gravação
@@ -199,90 +242,98 @@
             this.btnRecord2.disabled = true;
             
             // Iniciar detecção de onset
-            this.detectOnset((timestamp) => {
-                if (channel === 1) {
-                    this.startTime1 = timestamp;
-                    this.time1El.textContent = `${(timestamp * 1000).toFixed(2)} ms`;
-                    this.updateStatus('Tempo 1 detectado!', 'detected');
-                } else {
-                    this.startTime2 = timestamp;
-                    this.time2El.textContent = `${(timestamp * 1000).toFixed(2)} ms`;
-                    this.updateStatus('Tempo 2 detectado!', 'detected');
-                }
-                
-                this.isRecording = false;
-                
-                // Reabilitar botões apropriados
-                if (this.startTime1 && !this.startTime2) {
-                    this.btnRecord2.disabled = false;
-                }
-                if (this.startTime1 && this.startTime2) {
-                    this.btnCalculate.disabled = false;
-                }
-                
-                this.btnRecord1.disabled = this.startTime1 !== null;
-            });
+            this.detectOnset(channel, this.detectionId);
         }
 
-        // Detecção de onset otimizada para iPhone
-        detectOnset(callback) {
+        // Detecção de onset calibrada para 1000Hz
+        detectOnset(channel, myDetectionId) {
             const bufferLength = this.analyser.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-            
-            // Usar Float32 para maior precisão
-            const floatDataArray = new Float32Array(bufferLength);
-            
+            const frequencyData = new Uint8Array(bufferLength);
             let previousEnergies = [];
+            let detected = false;
             
             const checkAudio = () => {
-                if (!this.isRecording) return;
-                
-                // Usar getByteTimeDomainData para detecção mais rápida
-                this.analyser.getByteTimeDomainData(dataArray);
-                
-                // Calcular energia RMS (Root Mean Square)
-                let energy = 0;
-                for (let i = 0; i < bufferLength; i++) {
-                    const sample = (dataArray[i] - 128) / 128;
-                    energy += sample * sample;
+                // Parar se: não está gravando, já detectou, ou ID mudou
+                if (!this.isRecording || detected || this.detectionId !== myDetectionId) {
+                    return;
                 }
-                energy = Math.sqrt(energy / bufferLength);
+                
+                // Obter dados de FREQUÊNCIA (não temporais!)
+                // getByteFrequencyData retorna magnitude em dB (0-255)
+                this.analyser.getByteFrequencyData(frequencyData);
+                
+                // Obter energia específica de 1000Hz
+                // Somar bins adjacentes para maior precisão
+                let energy1000Hz = 0;
+                let binCount = 0;
+                for (let i = -CONFIG.binTolerance; i <= CONFIG.binTolerance; i++) {
+                    const binIndex = this.targetBin + i;
+                    if (binIndex >= 0 && binIndex < bufferLength) {
+                        energy1000Hz += frequencyData[binIndex];
+                        binCount++;
+                    }
+                }
+                // Média dos bins (normalizado 0-255 → 0-1)
+                const normalizedEnergy = (energy1000Hz / binCount) / 255;
+                
+                // Atualizar display de energia em tempo real
+                if (this.energy1000El) {
+                    this.energy1000El.textContent = `Energia: ${(normalizedEnergy * 100).toFixed(1)}%`;
+                    // Mudar cor baseado na intensidade
+                    if (normalizedEnergy > CONFIG.onsetThreshold) {
+                        this.energy1000El.style.color = '#f85149'; // Vermelho quando alto
+                    } else if (normalizedEnergy > CONFIG.onsetThreshold * 0.5) {
+                        this.energy1000El.style.color = '#d29922'; // Amarelo quando médio
+                    } else {
+                        this.energy1000El.style.color = '#3fb950'; // Verde quando baixo
+                    }
+                }
                 
                 const now = performance.now();
                 
-                // Manter histórico de energias para cálculo de variação
-                previousEnergies.push(energy);
+                // Manter histórico de energias
+                previousEnergies.push(normalizedEnergy);
                 if (previousEnergies.length > CONFIG.energyWindowSize) {
                     previousEnergies.shift();
                 }
                 
                 // Calcular média e variação da energia
                 const avgEnergy = previousEnergies.reduce((a, b) => a + b, 0) / previousEnergies.length;
-                const energyVariation = energy - avgEnergy;
+                const energyVariation = normalizedEnergy - avgEnergy;
                 
-                // Detectar onset:
-                // 1. Energia acima do limiar
-                // 2. Variação significativa (aumento súbito)
-                // 3. Intervalo mínimo entre detecções
-                if (energy > CONFIG.onsetThreshold && 
+                // Detectar onset de 1000Hz
+                if (normalizedEnergy > CONFIG.onsetThreshold && 
                     energyVariation > CONFIG.energyVariationThreshold &&
                     (now - this.lastDetectionTime) > CONFIG.minDetectionInterval) {
                     
+                    // Marcar como detectado IMEDIATAMENTE
+                    detected = true;
                     this.lastDetectionTime = now;
+                    this.isRecording = false;
                     
-                    // Usar audioContext.currentTime para timestamp preciso
-                    // iPhone: precision depends on hardware clock (~48kHz)
-                    const timestamp = this.audioContext.currentTime;
+                    const audioTime = this.audioContext.currentTime;
                     
-                    // Callback com timestamp
-                    callback(timestamp);
+                    // Atualizar UI
+                    if (channel === 1) {
+                        this.startTime1 = audioTime;
+                        this.time1El.textContent = `${(audioTime * 1000).toFixed(2)} ms`;
+                        this.updateStatus(`Tempo 1 detectado! (${CONFIG.targetFrequency}Hz)`, 'detected');
+                        this.btnRecord2.disabled = false;
+                    } else {
+                        this.startTime2 = audioTime;
+                        this.time2El.textContent = `${(audioTime * 1000).toFixed(2)} ms`;
+                        this.updateStatus(`Tempo 2 detectado! (${CONFIG.targetFrequency}Hz)`, 'detected');
+                        this.btnCalculate.disabled = false;
+                    }
+                    
+                    this.btnRecord1.disabled = this.startTime1 !== null;
                     return;
                 }
                 
                 requestAnimationFrame(checkAudio);
             };
             
-            checkAudio();
+            requestAnimationFrame(checkAudio);
         }
 
         // Calcular delay
@@ -308,6 +359,7 @@
             this.isRecording = false;
             this.lastDetectionTime = 0;
             this.energyHistory = [];
+            this.detectionId = 0;
             
             this.time1El.textContent = '--';
             this.time2El.textContent = '--';
