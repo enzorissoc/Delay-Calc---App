@@ -1,0 +1,34 @@
+{
+    "name": "Delay Calculator - Caixas de Som",
+    "short_name": "DelayCalc",
+    "description": "Calculadora de delay para sincronização de caixas de som - Otimizada para iPhone",
+    "start_url": "/",
+    "display": "standalone",
+    "background_color": "#0a0a0f",
+    "theme_color": "#0a0a0f",
+    "orientation": "portrait",
+    "categories": ["utilities", "music"],
+    "lang": "pt-BR",
+    "dir": "ltr",
+    "scope": "/",
+    "icons": [
+        {
+            "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect fill='%230a0a0f' width='180' height='180' rx='40'/><text x='90' y='120' font-size='90' text-anchor='middle'>⏱</text></svg>",
+            "sizes": "180x180",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        },
+        {
+            "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'><rect fill='%230a0a0f' width='120' height='120' rx='28'/><text x='60' y='80' font-size='60' text-anchor='middle'>⏱</text></svg>",
+            "sizes": "120x120",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        },
+        {
+            "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 167 167'><rect fill='%230a0a0f' width='167' height='167' rx='37'/><text x='83' y='110' font-size='80' text-anchor='middle'>⏱</text></svg>",
+            "sizes": "167x167",
+            "type": "image/svg+xml",
+            "purpose": "any maskable"
+        }
+    ]
+}

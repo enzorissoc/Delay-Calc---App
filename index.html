@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0a0a0f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="DelayCalc">
+    <meta name="description" content="Calculadora de delay para caixas de som - Otimizada para iPhone">
+    <meta name="format-detection" content="telephone=no">
+    <title>Delay Calculator</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect fill='%230a0a0f' width='180' height='180' rx='40'/><text x='90' y='115' font-size='80' text-anchor='middle'>⏱</text></svg>">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Delay Calculator</h1>
+            <p class="subtitle">Caixa 1 → Caixa 2 → Celular</p>
+        </header>
+
+        <main>
+            <div class="device-info" id="deviceInfo">
+                <span class="info-icon">📱</span>
+                <span id="deviceModel">iPhone detectado</span>
+                <span class="sample-rate" id="sampleRate">--</span>
+            </div>
+
+            <div class="status-bar">
+                <span id="status" class="status">Toque para inicializar</span>
+            </div>
+
+            <div class="buttons">
+                <button id="btnRecord1" class="btn btn-green" disabled>
+                    <span class="btn-icon">⏺</span>
+                    <span class="btn-text">Gravar Tempo 1</span>
+                </button>
+
+                <button id="btnRecord2" class="btn btn-blue" disabled>
+                    <span class="btn-icon">⏺</span>
+                    <span class="btn-text">Gravar Tempo 2</span>
+                </button>
+
+                <button id="btnCalculate" class="btn btn-orange" disabled>
+                    <span class="btn-icon">⏱</span>
+                    <span class="btn-text">Calcular Delay</span>
+                </button>
+
+                <button id="btnReset" class="btn btn-gray">
+                    <span class="btn-icon">↺</span>
+                    <span class="btn-text">Limpar</span>
+                </button>
+            </div>
+
+            <div class="result-panel" id="resultPanel">
+                <div class="result-item">
+                    <span class="result-label">Tempo 1:</span>
+                    <span id="time1" class="result-value">--</span>
+                </div>
+                <div class="result-item">
+                    <span class="result-label">Tempo 2:</span>
+                    <span id="time2" class="result-value">--</span>
+                </div>
+                <div class="result-item highlight">
+                    <span class="result-label">Delay:</span>
+                    <span id="delay" class="result-value">--</span>
+                </div>
+            </div>
+
+            <div class="latency-info" id="latencyInfo">
+                <div class="latency-item">
+                    <span>Input Latency:</span>
+                    <span id="inputLatency">--</span>
+                </div>
+                <div class="latency-item">
+                    <span>Base Latency:</span>
+                    <span id="baseLatency">--</span>
+                </div>
+            </div>
+
+            <div class="instructions">
+                <h3>Como usar:</h3>
+                <ol>
+                    <li>Toque em qualquer lugar para ativar</li>
+                    <li>Posicione o celular após a Caixa 2</li>
+                    <li>Toque na Caixa 1 → aperte "Gravar Tempo 1"</li>
+                    <li>Toque na Caixa 2 → aperte "Gravar Tempo 2"</li>
+                    <li>Aperte "Calcular Delay"</li>
+                </ol>
+            </div>
+        </main>
+
+        <footer>
+            <p>PWA offline • Otimizada para iPhone</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
